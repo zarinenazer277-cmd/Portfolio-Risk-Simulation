@@ -25,19 +25,47 @@ CORR = np.array([
 
 st.markdown("""
 <style>
+    :root {
+        --navy: #142B4A;
+        --teal: #287C87;
+        --gold: #D5A642;
+        --pale: #E8EEF4;
+    }
     .block-container {padding-top: 2rem; padding-bottom: 3rem;}
+    h1, h2, h3 {color: var(--navy);}
     div[data-testid="stMetric"] {
-        background: rgba(128,128,128,0.08);
-        border: 1px solid rgba(128,128,128,0.18);
+        background: #E8EEF4;
+        border: 1px solid #CAD6E2;
         padding: 14px 16px;
         border-radius: 12px;
     }
+    div[data-testid="stMetric"] label {color: #287C87;}
     .intro-card {
         padding: 1rem 1.2rem;
-        border: 1px solid rgba(128,128,128,0.25);
+        border: 1px solid #CAD6E2;
+        border-left: 5px solid #287C87;
         border-radius: 14px;
-        background: rgba(128,128,128,0.06);
+        background: #F4F7FA;
+        color: #142B4A;
         margin-bottom: 1rem;
+    }
+    div.stButton > button[kind="primary"] {
+        background: #142B4A;
+        border: 1px solid #142B4A;
+        color: white;
+        border-radius: 9px;
+    }
+    div.stButton > button[kind="primary"]:hover {
+        background: #287C87;
+        border-color: #287C87;
+        color: white;
+    }
+    div[data-baseweb="tab-list"] button[aria-selected="true"] {
+        color: #142B4A;
+        border-bottom-color: #D5A642;
+    }
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid #CAD6E2;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -131,7 +159,7 @@ with left:
     allocation = pd.DataFrame({"Asset": ASSETS, "Weight": weights})
     allocation_fig = px.pie(
         allocation, names="Asset", values="Weight", hole=0.58,
-        color_discrete_sequence=px.colors.qualitative.Set2
+        color_discrete_sequence=["#142B4A", "#287C87", "#D5A642", "#8FA6B8"]
     )
     allocation_fig.update_layout(
         margin=dict(t=10, b=10, l=10, r=10),
@@ -186,6 +214,11 @@ if results_store:
         st.dataframe(formatted, use_container_width=True, hide_index=True)
 
         tabs = st.tabs(["Historical Simulation", "Bootstrap Resampling", "Monte Carlo Simulation"])
+        method_colors = {
+            "Historical Simulation": "#142B4A",
+            "Bootstrap Resampling": "#287C87",
+            "Monte Carlo Simulation": "#D5A642",
+        }
         for tab, (method, values) in zip(tabs, distributions.items()):
             with tab:
                 chart_data = pd.DataFrame({"Portfolio daily return": values})
@@ -193,7 +226,7 @@ if results_store:
                     chart_data, x="Portfolio daily return", nbins=65,
                     title=f"{method} — {label}",
                     labels={"Portfolio daily return": "Simulated daily portfolio return"},
-                    color_discrete_sequence=["#4776A8"]
+                    color_discrete_sequence=[method_colors[method]]
                 )
                 fig.update_layout(
                     showlegend=False,
