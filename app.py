@@ -39,7 +39,14 @@ st.markdown("""
         padding: 14px 16px;
         border-radius: 12px;
     }
-    div[data-testid="stMetric"] label {color: #287C87;}
+    div[data-testid="stMetric"] label {color: #287C87 !important;}
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+        color: #142B4A !important;
+        font-weight: 750 !important;
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+        color: #142B4A !important;
+    }
     .intro-card {
         padding: 1rem 1.2rem;
         border: 1px solid #CAD6E2;
