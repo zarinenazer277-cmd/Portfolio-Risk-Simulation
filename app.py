@@ -5,9 +5,12 @@ import yfinance as yf
 import plotly.express as px
 from datetime import date
 
-st.set_page_config(page_title="Portfolio Risk Simulation", page_icon="📊", layout="wide")
-st.title("📊 Portfolio Risk Simulation")
-st.caption("Compare Historical Simulation, Bootstrap Resampling, and Monte Carlo Simulation.")
+st.set_page_config(
+    page_title="Portfolio Risk Lab",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
 ASSETS = ["Stocks", "Bonds", "Cryptocurrencies", "Gold"]
 TICKERS = {"Stocks": "SPY", "Bonds": "AGG", "Cryptocurrencies": "BTC-USD", "Gold": "GLD"}
@@ -19,6 +22,33 @@ CORR = np.array([
     [0.25, 0.00, 1.00, 0.00],
     [0.05, 0.20, 0.00, 1.00],
 ])
+
+st.markdown("""
+<style>
+    .block-container {padding-top: 2rem; padding-bottom: 3rem;}
+    div[data-testid="stMetric"] {
+        background: rgba(128,128,128,0.08);
+        border: 1px solid rgba(128,128,128,0.18);
+        padding: 14px 16px;
+        border-radius: 12px;
+    }
+    .intro-card {
+        padding: 1rem 1.2rem;
+        border: 1px solid rgba(128,128,128,0.25);
+        border-radius: 14px;
+        background: rgba(128,128,128,0.06);
+        margin-bottom: 1rem;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("📈 Portfolio Risk Simulation")
+st.markdown(
+    '<div class="intro-card">Compare three quantitative risk-modelling approaches — '
+    '<b>Historical Simulation</b>, <b>Bootstrap Resampling</b>, and '
+    '<b>Monte Carlo Simulation</b> — across a portfolio of four asset classes.</div>',
+    unsafe_allow_html=True
+)
 
 @st.cache_data(show_spinner=False)
 def get_historical_returns(start_date):
@@ -59,15 +89,12 @@ def simulate_all(data, weights, confidence, n_sims, seed=7):
     rng = np.random.default_rng(seed)
     matrix = data[ASSETS].to_numpy()
     historical_portfolio = matrix @ weights
-
     hist_sample = rng.choice(historical_portfolio, size=n_sims, replace=True)
     row_indices = rng.integers(0, len(matrix), size=n_sims)
     bootstrap_sample = matrix[row_indices] @ weights
-
     mean = matrix.mean(axis=0)
     cov = np.cov(matrix, rowvar=False)
     monte_carlo = rng.multivariate_normal(mean, cov, size=n_sims) @ weights
-
     outputs = {
         "Historical Simulation": hist_sample,
         "Bootstrap Resampling": bootstrap_sample,
@@ -75,13 +102,12 @@ def simulate_all(data, weights, confidence, n_sims, seed=7):
     }
     rows = []
     for method, values in outputs.items():
-        metrics = risk_metrics(values, confidence)
-        rows.append({"Method": method, **metrics})
+        rows.append({"Method": method, **risk_metrics(values, confidence)})
     return pd.DataFrame(rows), outputs
 
 with st.sidebar:
-    st.header("Simulation settings")
-    st.write("Set portfolio weights. They will be automatically normalized to 100%.")
+    st.header("⚙️ Simulation controls")
+    st.caption("Adjust the portfolio and model settings below.")
     raw_weights = []
     defaults = [40, 30, 20, 10]
     for asset, default in zip(ASSETS, defaults):
@@ -90,21 +116,45 @@ with st.sidebar:
     if weights.sum() == 0:
         weights = np.array(defaults, dtype=float)
     weights = weights / weights.sum()
-    st.caption("Normalized weights: " + " | ".join(f"{a}: {w:.1%}" for a, w in zip(ASSETS, weights)))
-
-    data_choice = st.selectbox("Dataset", ["Both", "Historical", "Hypothetical"])
+    st.caption("Weights are automatically normalized to 100%.")
+    st.divider()
+    data_choice = st.selectbox("Data source", ["Both", "Historical", "Hypothetical"])
     confidence_pct = st.selectbox("Confidence level", [95, 99], index=0)
     n_sims = st.select_slider("Number of scenarios", options=[1000, 5000, 10000, 25000, 50000], value=10000)
     start_date = st.date_input("Historical data start date", value=date(2018, 1, 1), max_value=date.today())
     run = st.button("▶ Run simulation", type="primary", use_container_width=True)
+    st.caption("Historical data requires an internet connection.")
 
-st.subheader("Portfolio allocation")
-allocation = pd.DataFrame({"Asset": ASSETS, "Weight": weights})
-st.plotly_chart(px.pie(allocation, names="Asset", values="Weight", hole=0.4), use_container_width=True)
+left, right = st.columns([1, 1.5], gap="large")
+with left:
+    st.subheader("Portfolio allocation")
+    allocation = pd.DataFrame({"Asset": ASSETS, "Weight": weights})
+    allocation_fig = px.pie(
+        allocation, names="Asset", values="Weight", hole=0.58,
+        color_discrete_sequence=px.colors.qualitative.Set2
+    )
+    allocation_fig.update_layout(
+        margin=dict(t=10, b=10, l=10, r=10),
+        legend_title_text="Asset class",
+        height=330
+    )
+    st.plotly_chart(allocation_fig, use_container_width=True)
+with right:
+    st.subheader("Current portfolio weights")
+    weight_cols = st.columns(4)
+    for col, asset, weight in zip(weight_cols, ASSETS, weights):
+        with col:
+            st.metric(asset, f"{weight:.1%}")
+    st.markdown("**Model settings**")
+    st.write(
+        f"- Data source: **{data_choice}**  \n"
+        f"- Confidence level: **{confidence_pct}%**  \n"
+        f"- Simulation scenarios: **{n_sims:,}**"
+    )
 
 if run or "simulation_results" not in st.session_state:
     st.session_state["simulation_results"] = {}
-    with st.spinner("Preparing data and running simulations..."):
+    with st.spinner("Preparing data and running the simulations..."):
         try:
             datasets = {}
             if data_choice in ["Both", "Historical"]:
@@ -114,48 +164,73 @@ if run or "simulation_results" not in st.session_state:
             for label, dataset in datasets.items():
                 results, distributions = simulate_all(dataset, weights, confidence_pct / 100, n_sims)
                 st.session_state["simulation_results"][label] = (results, distributions, dataset)
+            st.session_state["run_settings"] = {
+                "data_choice": data_choice, "confidence_pct": confidence_pct, "n_sims": n_sims
+            }
         except Exception as exc:
             st.error(f"Could not complete the simulation: {exc}")
             st.stop()
 
 results_store = st.session_state.get("simulation_results", {})
 if results_store:
+    st.divider()
+    st.header("Simulation results")
+    st.caption("Each method has its own distribution chart below, so you can examine the three models separately.")
+
     for label, (results, distributions, dataset) in results_store.items():
-        st.divider()
-        st.header(label)
-        st.caption(f"{len(dataset):,} daily observations | {n_sims:,} simulated scenarios | {confidence_pct}% confidence")
-        display = results.copy()
+        st.subheader(label)
+        st.caption(f"{len(dataset):,} daily observations in the source dataset")
+        formatted = results.copy()
         for col in ["VaR", "Expected Shortfall", "Mean Daily Return", "Daily Volatility"]:
-            display[col] = display[col].map(lambda x: f"{x:.4%}")
-        st.dataframe(display, use_container_width=True, hide_index=True)
-        chart_df = pd.DataFrame({
-            "Portfolio daily return": np.concatenate(list(distributions.values())),
-            "Method": np.repeat(list(distributions.keys()), [len(v) for v in distributions.values()])
-        })
-        fig = px.histogram(chart_df, x="Portfolio daily return", color="Method", barmode="overlay",
-                           opacity=0.6, nbins=70, title=f"Simulated portfolio return distributions — {label}")
-        fig.update_xaxes(tickformat=".1%")
-        st.plotly_chart(fig, use_container_width=True)
-        st.download_button(
-            f"Download {label} risk results (CSV)",
-            results.to_csv(index=False).encode("utf-8"),
-            file_name=f"{label.lower().replace(' ', '_')}_risk_results.csv",
-            mime="text/csv"
-        )
-        st.download_button(
-            f"Download {label} daily returns (CSV)",
-            dataset.to_csv(index=True).encode("utf-8"),
-            file_name=f"{label.lower().replace(' ', '_')}_daily_returns.csv",
-            mime="text/csv"
-        )
+            formatted[col] = formatted[col].map(lambda x: f"{x:.4%}")
+        st.dataframe(formatted, use_container_width=True, hide_index=True)
 
-with st.expander("Methodology and limitations"):
+        tabs = st.tabs(["Historical Simulation", "Bootstrap Resampling", "Monte Carlo Simulation"])
+        for tab, (method, values) in zip(tabs, distributions.items()):
+            with tab:
+                chart_data = pd.DataFrame({"Portfolio daily return": values})
+                fig = px.histogram(
+                    chart_data, x="Portfolio daily return", nbins=65,
+                    title=f"{method} — {label}",
+                    labels={"Portfolio daily return": "Simulated daily portfolio return"},
+                    color_discrete_sequence=["#4776A8"]
+                )
+                fig.update_layout(
+                    showlegend=False,
+                    margin=dict(t=55, b=20, l=20, r=20),
+                    height=390
+                )
+                fig.update_xaxes(tickformat=".1%")
+                st.plotly_chart(fig, use_container_width=True)
+                st.caption(f"Scenarios: {len(values):,} | Confidence level: {confidence_pct}%")
+
+        with st.expander(f"Export {label} data"):
+            st.download_button(
+                f"Download {label} risk results (CSV)",
+                results.to_csv(index=False).encode("utf-8"),
+                file_name=f"{label.lower().replace(' ', '_')}_risk_results.csv",
+                mime="text/csv",
+                key=f"{label}_results_download"
+            )
+            st.download_button(
+                f"Download {label} daily returns (CSV)",
+                dataset.to_csv(index=True).encode("utf-8"),
+                file_name=f"{label.lower().replace(' ', '_')}_daily_returns.csv",
+                mime="text/csv",
+                key=f"{label}_returns_download"
+            )
+
+with st.expander("📘 Methodology and model limitations"):
     st.markdown("""
-    - **Historical Simulation:** resamples observed portfolio daily returns to estimate a loss distribution.
-    - **Bootstrap Resampling:** resamples complete rows of asset returns with replacement, preserving same-day cross-asset relationships.
-    - **Monte Carlo Simulation:** generates multivariate-normal return scenarios using the sample mean and covariance matrix.
-    - **Value at Risk (VaR):** loss threshold at the selected confidence level.
-    - **Expected Shortfall:** average loss among scenarios at or beyond VaR.
+    **Historical Simulation:** samples observed portfolio daily returns to estimate a loss distribution.
 
-    **Important limitations:** Historical prices use ETFs as proxies for broad asset classes. Hypothetical data are synthetic assumptions, not forecasts. The model is a one-period risk illustration; it does not account for changing portfolio weights, transaction costs, taxes, or all real-world market dynamics. Monte Carlo results depend on the multivariate-normal assumption.
+    **Bootstrap Resampling:** resamples complete rows of asset returns with replacement, preserving same-day cross-asset relationships.
+
+    **Monte Carlo Simulation:** generates multivariate-normal return scenarios using the sample mean and covariance matrix.
+
+    **Value at Risk (VaR):** the loss threshold at the selected confidence level.
+
+    **Expected Shortfall:** the average loss among scenarios at or beyond VaR.
+
+    **Limitations:** Historical prices use ETFs as proxies for broad asset classes. Hypothetical data are synthetic assumptions, not forecasts. The model is a one-period risk illustration; it does not account for changing portfolio weights, transaction costs, taxes, or all real-world market dynamics. Monte Carlo results depend on the multivariate-normal assumption.
     """)
