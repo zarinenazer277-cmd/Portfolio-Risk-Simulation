@@ -7,8 +7,7 @@ import plotly.graph_objects as go
 import plotly.express as px
 
 st.set_page_config(page_title="Stock Price Simulation Model", page_icon="📈", layout="wide")
-st.title("📈 Stock Price Simulation Model")
-st.caption("Compare Historical, Bootstrap and Monte Carlo stock-price simulations.")
+# Main title removed as requested.
 
 DEFAULTS = {"ticker":"AAPL","start_price":200.0,"shares":10,"horizon":252,"simulations":1000,"period":"5y","seed":42}
 for k,v in DEFAULTS.items():
@@ -128,45 +127,66 @@ def distribution_chart(paths,start,title):
     e=paths[:,-1]
     avg=float(np.mean(e))
     p5=float(np.percentile(e,5))
-    loss_prices=e[e<start]
-    profit_prices=e[e>=start]
+
+    # Use one shared set of bin edges for losses and profits.
+    # Include the starting price as an exact edge so colours split cleanly.
+    low=float(np.min(e))
+    high=float(np.max(e))
+    if np.isclose(low,high):
+        low=min(low,start)-0.5
+        high=max(high,start)+0.5
+    base_edges=np.linspace(low,high,41)
+    edges=np.unique(np.r_[base_edges,start])
+    edges.sort()
+    widths=np.diff(edges)
+    centers=edges[:-1]+widths/2
+
+    loss_counts,_=np.histogram(e[e<start],bins=edges)
+    profit_counts,_=np.histogram(e[e>=start],bins=edges)
 
     fig=go.Figure()
-    fig.add_trace(go.Histogram(
-        x=loss_prices,nbinsx=40,name="Ending price below start",
+    fig.add_trace(go.Bar(
+        x=centers,y=loss_counts,width=widths*0.96,
+        name="Ending price below start (loss)",
         marker=dict(color="#E06B6B",
-                    line=dict(color="rgba(245,248,250,.45)",width=.6))
+                    line=dict(color="rgba(245,248,250,.45)",width=.5))
     ))
-    fig.add_trace(go.Histogram(
-        x=profit_prices,nbinsx=40,name="Ending price at/above start",
+    fig.add_trace(go.Bar(
+        x=centers,y=profit_counts,width=widths*0.96,
+        name="Ending price at/above start (profit)",
         marker=dict(color="#55B985",
-                    line=dict(color="rgba(245,248,250,.45)",width=.6))
+                    line=dict(color="rgba(245,248,250,.45)",width=.5))
     ))
+
     fig.add_vline(x=p5,line_dash="dash",line_color="#F07171",line_width=2)
     fig.add_vline(x=avg,line_dash="solid",line_color="#FFFFFF",line_width=2.5)
 
+    # Separate label rows above the plotting area to prevent collisions.
     fig.add_annotation(
         x=p5,y=1.04,xref="x",yref="paper",
         text=f"5th percentile: ${p5:,.2f}",showarrow=False,
-        xanchor="left",yanchor="bottom",font=dict(color="#F07171",size=11),
-        bgcolor="rgba(20,43,74,.88)",borderpad=3
+        xanchor="left",yanchor="bottom",xshift=7,
+        font=dict(color="#F07171",size=11),
+        bgcolor="rgba(20,43,74,.92)",borderpad=3
     )
     fig.add_annotation(
         x=avg,y=1.13,xref="x",yref="paper",
         text=f"Mean: ${avg:,.2f}",showarrow=False,
-        xanchor="left",yanchor="bottom",font=dict(color="#FFFFFF",size=11),
-        bgcolor="rgba(20,43,74,.88)",borderpad=3
+        xanchor="right",yanchor="bottom",xshift=-7,
+        font=dict(color="#FFFFFF",size=11),
+        bgcolor="rgba(20,43,74,.92)",borderpad=3
     )
     fig.update_layout(
         title=title,xaxis_title="Ending stock price (USD)",
         yaxis_title="Number of simulations",template="plotly_dark",
-        height=430,bargap=.04,barmode="overlay",
-        legend=dict(orientation="h",yanchor="bottom",y=1.02,
-                    xanchor="left",x=0,font=dict(size=11)),
-        margin=dict(t=125,b=55,l=55,r=35)
+        height=450,bargap=0,barmode="overlay",
+        legend=dict(orientation="h",yanchor="top",y=-0.18,
+                    xanchor="left",x=0,font=dict(size=10)),
+        margin=dict(t=125,b=90,l=55,r=35)
     )
     fig.update_xaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
-    fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
+    fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)",
+                     rangemode="tozero")
     return fig
 
 def show_method(name,item):
