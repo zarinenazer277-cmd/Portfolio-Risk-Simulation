@@ -60,7 +60,9 @@ def stats(paths,start,shares):
       "95th percentile":np.percentile(e,95),
       "Expected return":np.mean(e/start-1),
       "Probability of profit":np.mean(e>start),
-      "Average ending position value":np.mean(e*shares)
+      "Average ending position value":np.mean(e*shares),
+      "95% VaR per share":start-np.percentile(e,5),
+      "95% VaR for position":(start-np.percentile(e,5))*shares
     }
 
 def path_chart(paths,start,title):
@@ -68,15 +70,42 @@ def path_chart(paths,start,title):
     x=np.arange(paths.shape[1]+1)
     ids=np.linspace(0,len(paths)-1,min(len(paths),100),dtype=int)
     for i in ids:
-        fig.add_trace(go.Scatter(x=x,y=np.r_[start,paths[i]],mode="lines",
-          line=dict(color="rgba(112,183,200,.23)",width=1),showlegend=False,
-          hovertemplate="Day %{x}<br>$%{y:,.2f}<extra></extra>"))
-    fig.add_trace(go.Scatter(x=x,y=np.r_[start,np.mean(paths,axis=0)],mode="lines",
-      name="Average path",line=dict(color="#F2C66D",width=3.5)))
+        fig.add_trace(go.Scatter(
+            x=x,y=np.r_[start,paths[i]],mode="lines",
+            line=dict(color="rgba(112,183,200,.18)",width=1),
+            showlegend=False,
+            hovertemplate="Day %{x}<br>$%{y:,.2f}<extra></extra>"
+        ))
+
+    p5=np.r_[start,np.percentile(paths,5,axis=0)]
+    p95=np.r_[start,np.percentile(paths,95,axis=0)]
+    mean_path=np.r_[start,np.mean(paths,axis=0)]
+    median_path=np.r_[start,np.median(paths,axis=0)]
+
+    fig.add_trace(go.Scatter(x=x,y=p95,mode="lines",line=dict(width=0),
+                             showlegend=False,hoverinfo="skip"))
+    fig.add_trace(go.Scatter(
+        x=x,y=p5,mode="lines",line=dict(width=0),
+        fill="tonexty",fillcolor="rgba(74,144,226,.20)",
+        name="5th–95th percentile range",hoverinfo="skip"
+    ))
+    fig.add_trace(go.Scatter(
+        x=x,y=mean_path,mode="lines",name="Mean path",
+        line=dict(color="#F2C66D",width=3.5)
+    ))
+    fig.add_trace(go.Scatter(
+        x=x,y=median_path,mode="lines",name="Median path",
+        line=dict(color="#9ED9F2",width=2.5,dash="dash")
+    ))
     fig.add_hline(y=start,line_dash="dot",line_color="rgba(230,238,245,.5)",
                   annotation_text="Starting price")
-    fig.update_layout(title=title,xaxis_title="Trading days",yaxis_title="Stock price (USD)",
-      template="plotly_dark",height=460,hovermode="x unified")
+    fig.update_layout(
+        title=title,xaxis_title="Trading days",yaxis_title="Stock price (USD)",
+        template="plotly_dark",height=460,hovermode="x unified",
+        legend=dict(orientation="h",yanchor="bottom",y=1.02,
+                    xanchor="left",x=0,font=dict(size=11)),
+        margin=dict(t=90,b=55,l=55,r=25)
+    )
     fig.update_xaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
     fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
     return fig
@@ -84,37 +113,38 @@ def path_chart(paths,start,title):
 def distribution_chart(paths,start,title):
     e=paths[:,-1]
     avg=float(np.mean(e))
-    med=float(np.median(e))
-    p5,p95=np.percentile(e,[5,95])
+    p5=float(np.percentile(e,5))
 
     fig=go.Figure()
     fig.add_trace(go.Histogram(
-        x=e, nbinsx=40, name="Ending prices",
+        x=e,nbinsx=40,name="Ending prices",
         marker=dict(color="#70B7C8",
                     line=dict(color="rgba(245,248,250,.5)",width=.7))
     ))
-    # Keep the plot clear: reference lines are identified in a horizontal legend,
-    # rather than placing three text annotations on top of one another.
-    fig.add_vrect(x0=p5,x1=p95,fillcolor="rgba(112,183,200,.10)",
-                  line_width=0, layer="below")
-    reference_lines = [
-        ("Starting price", start, "#F2C66D", "dash"),
-        ("Average", avg, "#F7F7F7", "solid"),
-        ("Median", med, "#A9D7B8", "dot"),
-    ]
-    for label, value, color, dash in reference_lines:
-        fig.add_vline(x=value, line_dash=dash, line_color=color, line_width=2)
-        fig.add_trace(go.Scatter(
-            x=[None], y=[None], mode="lines", name=f"{label}: ${value:,.2f}",
-            line=dict(color=color, dash=dash, width=2)
-        ))
+    fig.add_vrect(x0=p5,x1=float(np.max(e)),
+                  fillcolor="rgba(70,180,115,.16)",line_width=0,layer="below")
+    fig.add_vline(x=p5,line_dash="dash",line_color="#F07171",line_width=2)
+    fig.add_vline(x=avg,line_dash="solid",line_color="#FFFFFF",line_width=2.5)
+    fig.add_trace(go.Scatter(
+        x=[None],y=[None],mode="lines",name=f"5th percentile: ${p5:,.2f}",
+        line=dict(color="#F07171",dash="dash",width=2)
+    ))
+    fig.add_trace(go.Scatter(
+        x=[None],y=[None],mode="lines",name=f"Mean: ${avg:,.2f}",
+        line=dict(color="#FFFFFF",width=2.5)
+    ))
+    fig.add_trace(go.Scatter(
+        x=[None],y=[None],mode="markers",
+        name="Green shade: 5th percentile and above",
+        marker=dict(color="rgba(70,180,115,.8)",size=9)
+    ))
     fig.update_layout(
-        title=title, xaxis_title="Ending stock price (USD)",
-        yaxis_title="Number of simulations", template="plotly_dark",
-        height=430, bargap=.04,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02,
-                    xanchor="left", x=0, font=dict(size=11)),
-        margin=dict(t=105, b=55, l=55, r=25)
+        title=title,xaxis_title="Ending stock price (USD)",
+        yaxis_title="Number of simulations",template="plotly_dark",
+        height=430,bargap=.04,
+        legend=dict(orientation="h",yanchor="bottom",y=1.02,
+                    xanchor="left",x=0,font=dict(size=11)),
+        margin=dict(t=105,b=55,l=55,r=25)
     )
     fig.update_xaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
     fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
@@ -142,6 +172,9 @@ def show_method(name,item):
         st.write(f"Expected return: **{s['Expected return']:.2%}**")
         st.write(f"Probability of profit: **{s['Probability of profit']:.2%}**")
         st.write(f"Average ending value of {item['shares']} shares: **${s['Average ending position value']:,.2f}**")
+        st.write(f"95% VaR per share: **${s['95% VaR per share']:,.2f}**")
+        st.write(f"95% VaR for {item['shares']} shares: **${s['95% VaR for position']:,.2f}**")
+        st.caption("95% VaR = starting price minus the 5th-percentile ending price. A negative value means the 5th-percentile outcome is still above the starting price.")
 
 with st.sidebar:
     st.header("Inputs & Settings")
@@ -215,51 +248,40 @@ if res:
             "Bootstrap Simulation",
             "Monte Carlo Simulation",
         ]
-        comparison_cols = st.columns(3, gap="medium")
-        for col, name in zip(comparison_cols, method_names):
+        for name in method_names:
             item = res[name]
             s = item["stats"]
-            with col:
-                st.markdown(f"#### {name}")
-                st.plotly_chart(
-                    path_chart(item["paths"], item["start"], "Simulated stock-price paths"),
-                    use_container_width=True,
-                    key=f"comparison_path_{name}"
+            st.markdown(f"### {name}")
+            st.plotly_chart(
+                path_chart(item["paths"], item["start"], f"{name}: Simulated stock-price paths"),
+                use_container_width=True,
+                key=f"comparison_path_{name}"
+            )
+            metric_cols = st.columns(4)
+            metric_cols[0].metric("Expected ending price", f"${s['Average ending price']:,.2f}")
+            metric_cols[1].metric("Expected return", f"{s['Expected return']:.2%}")
+            metric_cols[2].metric("Probability of loss", f"{s['Probability of loss']:.1%}")
+            metric_cols[3].metric("95% VaR (per share)", f"${s['95% VaR per share']:,.2f}")
+            if item["possible"] is not None and item["actual"] < item["requested"]:
+                st.caption(
+                    f"Historical windows available: {item['possible']:,}; "
+                    f"paths used: {item['actual']:,}."
                 )
-                st.markdown("**Simulation results**")
-                st.write(f"**Number simulated:** {s['Number of simulations']:,}")
-                st.write(f"**Average ending price:** ${s['Average ending price']:,.2f}")
-                st.write(f"**Median ending price:** ${s['Median ending price']:,.2f}")
-                st.write(f"**Minimum ending price:** ${s['Minimum ending price']:,.2f}")
-                st.write(f"**Maximum ending price:** ${s['Maximum ending price']:,.2f}")
-                st.write(f"**Probability of loss:** {s['Probability of loss']:.1%}")
-                st.write(f"**5th percentile:** ${s['5th percentile']:,.2f}")
-                st.write(f"**95th percentile:** ${s['95th percentile']:,.2f}")
-                st.write(f"**Expected return:** {s['Expected return']:.2%}")
-                st.write(f"**Probability of profit:** {s['Probability of profit']:.1%}")
-                st.write(
-                    f"**Average value of {item['shares']} shares:** "
-                    f"${s['Average ending position value']:,.2f}"
-                )
-                if item["possible"] is not None and item["actual"] < item["requested"]:
-                    st.caption(
-                        f"Historical windows available: {item['possible']:,}; "
-                        f"paths used: {item['actual']:,}."
-                    )
+            st.divider()
 
-        with st.expander("Download simulation paths"):
-            for name,item in res.items():
-                frame=pd.DataFrame(
-                    item["paths"],
-                    columns=[f"Day_{i}" for i in range(1,item["paths"].shape[1]+1)]
-                )
-                st.download_button(
-                    f"Download {name} paths (CSV)",
-                    frame.to_csv(index=False).encode(),
-                    file_name=f"{st.session_state.ticker_used}_{name.lower().replace(' ','_')}.csv",
-                    mime="text/csv",
-                    key=f"dl_{name}"
-                )
+    with st.expander("Download simulation paths"):
+        for name,item in res.items():
+            frame=pd.DataFrame(
+                item["paths"],
+                columns=[f"Day_{i}" for i in range(1,item["paths"].shape[1]+1)]
+            )
+            st.download_button(
+                f"Download {name} paths (CSV)",
+                frame.to_csv(index=False).encode(),
+                file_name=f"{st.session_state.ticker_used}_{name.lower().replace(' ','_')}.csv",
+                mime="text/csv",
+                key=f"dl_{name}"
+            )
 else:
     for tab in [th,tb,tm,tc]:
         with tab: st.info("Run all simulations from the sidebar to view this section.")
