@@ -94,8 +94,22 @@ def path_chart(paths,start,title):
         line=dict(color="#F2C66D",width=3.5)
     ))
     fig.add_trace(go.Scatter(
+        x=[x[-1]],y=[mean_path[-1]],mode="markers+text",
+        text=[f"Mean: ${mean_path[-1]:,.2f}"],
+        textposition="middle right",textfont=dict(color="#F2C66D",size=11),
+        marker=dict(color="#F2C66D",size=6),
+        showlegend=False,cliponaxis=False
+    ))
+    fig.add_trace(go.Scatter(
         x=x,y=median_path,mode="lines",name="Median path",
         line=dict(color="#9ED9F2",width=2.5,dash="dash")
+    ))
+    fig.add_trace(go.Scatter(
+        x=[x[-1]],y=[median_path[-1]],mode="markers+text",
+        text=[f"Median: ${median_path[-1]:,.2f}"],
+        textposition="bottom right",textfont=dict(color="#9ED9F2",size=11),
+        marker=dict(color="#9ED9F2",size=6),
+        showlegend=False,cliponaxis=False
     ))
     fig.add_hline(y=start,line_dash="dot",line_color="rgba(230,238,245,.5)",
                   annotation_text="Starting price")
@@ -104,7 +118,7 @@ def path_chart(paths,start,title):
         template="plotly_dark",height=460,hovermode="x unified",
         legend=dict(orientation="h",yanchor="bottom",y=1.02,
                     xanchor="left",x=0,font=dict(size=11)),
-        margin=dict(t=90,b=55,l=55,r=25)
+        margin=dict(t=90,b=55,l=55,r=150)
     )
     fig.update_xaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
     fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
@@ -114,37 +128,42 @@ def distribution_chart(paths,start,title):
     e=paths[:,-1]
     avg=float(np.mean(e))
     p5=float(np.percentile(e,5))
+    loss_prices=e[e<start]
+    profit_prices=e[e>=start]
 
     fig=go.Figure()
     fig.add_trace(go.Histogram(
-        x=e,nbinsx=40,name="Ending prices",
-        marker=dict(color="#70B7C8",
-                    line=dict(color="rgba(245,248,250,.5)",width=.7))
+        x=loss_prices,nbinsx=40,name="Ending price below start",
+        marker=dict(color="#E06B6B",
+                    line=dict(color="rgba(245,248,250,.45)",width=.6))
     ))
-    fig.add_vrect(x0=p5,x1=float(np.max(e)),
-                  fillcolor="rgba(70,180,115,.16)",line_width=0,layer="below")
+    fig.add_trace(go.Histogram(
+        x=profit_prices,nbinsx=40,name="Ending price at/above start",
+        marker=dict(color="#55B985",
+                    line=dict(color="rgba(245,248,250,.45)",width=.6))
+    ))
     fig.add_vline(x=p5,line_dash="dash",line_color="#F07171",line_width=2)
     fig.add_vline(x=avg,line_dash="solid",line_color="#FFFFFF",line_width=2.5)
-    fig.add_trace(go.Scatter(
-        x=[None],y=[None],mode="lines",name=f"5th percentile: ${p5:,.2f}",
-        line=dict(color="#F07171",dash="dash",width=2)
-    ))
-    fig.add_trace(go.Scatter(
-        x=[None],y=[None],mode="lines",name=f"Mean: ${avg:,.2f}",
-        line=dict(color="#FFFFFF",width=2.5)
-    ))
-    fig.add_trace(go.Scatter(
-        x=[None],y=[None],mode="markers",
-        name="Green shade: 5th percentile and above",
-        marker=dict(color="rgba(70,180,115,.8)",size=9)
-    ))
+
+    fig.add_annotation(
+        x=p5,y=1.04,xref="x",yref="paper",
+        text=f"5th percentile: ${p5:,.2f}",showarrow=False,
+        xanchor="left",yanchor="bottom",font=dict(color="#F07171",size=11),
+        bgcolor="rgba(20,43,74,.88)",borderpad=3
+    )
+    fig.add_annotation(
+        x=avg,y=1.13,xref="x",yref="paper",
+        text=f"Mean: ${avg:,.2f}",showarrow=False,
+        xanchor="left",yanchor="bottom",font=dict(color="#FFFFFF",size=11),
+        bgcolor="rgba(20,43,74,.88)",borderpad=3
+    )
     fig.update_layout(
         title=title,xaxis_title="Ending stock price (USD)",
         yaxis_title="Number of simulations",template="plotly_dark",
-        height=430,bargap=.04,
+        height=430,bargap=.04,barmode="overlay",
         legend=dict(orientation="h",yanchor="bottom",y=1.02,
                     xanchor="left",x=0,font=dict(size=11)),
-        margin=dict(t=105,b=55,l=55,r=25)
+        margin=dict(t=125,b=55,l=55,r=35)
     )
     fig.update_xaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
     fig.update_yaxes(showgrid=True,gridcolor="rgba(220,235,245,.12)")
